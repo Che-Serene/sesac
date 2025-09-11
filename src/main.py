@@ -23,7 +23,7 @@ from requests import RequestException
 
 def _run(
     cmd: List[str],
-    check: bool = False,
+    check: bool = True,
     capture_output: bool = True,
     text: bool = True,
     env: Optional[Dict[str, str]] = None,
@@ -44,7 +44,7 @@ def _http_ok(url: str, timeout: float = 8.0) -> bool:
     if requests is None:
         raise RuntimeError("requests 라이브러리가 필요합니다.")
 
-    if "18080" not in url:
+    if "18080" not in url and "18081" not in url:
         raise ValueError("포트 번호가 잘못된 URL입니다.")
 
     deadline = time.time() + timeout
@@ -87,14 +87,17 @@ def task1_build_image() -> bool:
 
     context_dir = _expand("~/container")
     # TODO: docker 빌드
-    result = _run([])
+    try:
+        result = _run(["docker", "build", "-t", "msa:test", context_dir])
 
     # TODO: 빌드 실패 시 예외 발생
-
+    except Exception as e:
+        print(e)
+        return False
 
     # TODO: 이미지 확인, msa:test
-    images = _run([])
-    return "msa:test" in images
+    images = _run(["docker", "images"]).stdout
+    return "msa" in images and "test" in images
 
 
 def task2_run_and_check() -> bool:
@@ -107,13 +110,18 @@ def task2_run_and_check() -> bool:
     _cleanup_all_containers()
 
     # TODO: docker 실행
-    name = ""
-    run_res = _run([])
+    try:
+        name = "msa-run"
+        run_res = _run(["docker", "run", "-d", "--name", name,
+                       "alpine:3.19", "sh", "-lc", "sleep", "60"])
 
     # TODO: 실행 실패 시 예외 발생
+    except Exception as e:
+        print(e)
+        return False
 
     # TODO: docker 실행 여부 확인
-    ps = _run([])
+    ps = _run(["docker", "ps"]).stdout
     return name in ps
 
 
@@ -126,13 +134,18 @@ def task3_nginx_http_200() -> bool:
     """
     _cleanup_all_containers()
 
-    # TDOO: msa-nginx 실행
-    name = ""
-    port = 0
+    # TODO: msa-nginx 실행
+    try:
+        name = "msa-nginx"
+        port = "18080"
 
-    run_res = _run([])
+        run_res = _run(["docker", "run", "-d", "--name", name,
+                       "-p", port+":80", "nginx:alpine"])
 
     # TODO: 실행 실패 시 예외 발생
+    except Exception as e:
+        print(e)
+        return False
 
     return _http_ok(f"http://127.0.0.1:{port}")
 
@@ -146,10 +159,15 @@ def task4_env_pass_and_read() -> bool:
     _cleanup_all_containers()
 
     # TODO: 환경변수 전달하여 실행
-    var, value = "WHO", "MSA"
-    res = _run([])
+    try:
+        var, value = "WHO", "MSA"
+        res = _run(["docker", "run", "-e", var+'=' +
+                   value, "alpine:3.19", "printenv", var])
 
     # TODO: 실행 실패 시 예외 발생
+    except Exception as e:
+        print(e)
+        return False
 
     return res.stdout.strip() == value
 
@@ -164,19 +182,24 @@ def task5_compose_demo() -> bool:
     """
     _cleanup_all_containers()
 
-    port = 0
+    port = "18081"
     workdir = _expand("~/container")
-    # 일부 환경에서는 현재 디렉터리 기준으로 compose가 동작하므로 cwd 지정
-    up = subprocess.run(
-        ["docker", "compose", "up", "-d"],
-        check=False,
-        cwd=workdir,
-        capture_output=True,
-        text=True,
-    )
+    try:
+        # 일부 환경에서는 현재 디렉터리 기준으로 compose가 동작하므로 cwd 지정
+        up = subprocess.run(
+            ["docker", "compose", "up", "-d"],
+            check=False,
+            cwd=workdir,
+            capture_output=True,
+            text=True,
+        )
+        time.sleep(0.1)
 
     # TODO: 실행 실패 시 예외 발생
-
+    except Exception as e:
+        print(e)
+        return False
+    
     ret = _http_ok(f"http://127.0.0.1:{port}")
     _cleanup_all_containers()
 
